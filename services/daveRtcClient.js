@@ -1461,6 +1461,12 @@ class DaveVoiceConnection extends EventEmitter {
       } catch {}
       this.pc = null;
     }
+    if (this.pliHandler) {
+      // RTP already queued on the native thread can still reach the handler after close().
+      const pliHandler = this.pliHandler;
+      this.pliHandler = null;
+      setTimeout(() => pliHandler, 30000).unref();
+    }
     this.audioTrack = null;
     this.videoTrack = null;
     this.audioPacketizer = null;
@@ -1573,11 +1579,12 @@ class DaveVoiceConnection extends EventEmitter {
       this.videoPacketizer = new ndc.H264RtpPacketizer('StartSequence', rtpConfigVideo);
       this.videoPacketizer.addToChain(new ndc.RtcpSrReporter(rtpConfigVideo));
       this.videoPacketizer.addToChain(new ndc.RtcpNackResponder());
-      this.videoPacketizer.addToChain(
-        new ndc.PliHandler(() => {
-          this.emit('rtcpFeedback', 'PLI');
-        })
-      );
+      // The native chain does not keep this JS wrapper alive. If it is garbage collected,
+      // the next PLI from a viewer segfaults the whole process, so hold a reference.
+      this.pliHandler = new ndc.PliHandler(() => {
+        this.emit('rtcpFeedback', 'PLI');
+      });
+      this.videoPacketizer.addToChain(this.pliHandler);
       this.videoPacer = new ndc.PacingHandler(10 * 1000 * 1000, 2);
       this.videoPacketizer.addToChain(this.videoPacer);
       this.videoTrack.setMediaHandler(this.videoPacketizer);
@@ -2067,6 +2074,8 @@ class DaveVoiceConnection extends EventEmitter {
     this.closedIntentionally = true;
     this.destroyed = true;
     this.ready = false;
+    // Settle a pending connect() now, otherwise it times out 15s later.
+    this.emit('fatal', new Error(`[${this.label}] Connection destroyed`));
     this._clearHeartbeat();
     this._closeWebRtc();
     this._closeUdp();
