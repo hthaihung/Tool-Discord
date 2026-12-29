@@ -58,49 +58,18 @@ function isCloudHosting() {
   return Boolean(process.env.RENDER || process.env.SPACE_ID || process.env.CLOUD_SAFE_MODE === 'true');
 }
 
-app.get('/api/auth/web/config', async (req, res) => {
-  try {
-    const config = await authService.getPublicConfig();
-    res.json({
-      success: true,
-      ...config,
-      isCloudHost: isCloudHosting(),
-    });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
+app.get('/api/auth/web/config', (req, res) => {
+  res.json({
+    success: true,
+    pinConfigured: Boolean(authService.getPin()),
+    storageMode: storage.mode,
+    isCloudHost: isCloudHosting(),
+  });
 });
 
-app.post('/api/auth/web/register', async (req, res) => {
+app.post('/api/auth/web/pin', async (req, res) => {
   try {
-    const { username, password, displayName, inviteCode } = req.body;
-    const { user, sessionToken, isFirstAdmin } = await authService.register({
-      username,
-      password,
-      displayName,
-      inviteCode
-    });
-
-    authService.setSessionCookie(req, res, sessionToken);
-    const ctx = await contextManager.getContextForUser(user);
-
-    res.json({
-      success: true,
-      isFirstAdmin,
-      webUser: authService.sanitizeUser(user),
-      accounts: ctx.accountVault.getAccounts(),
-      storageMode: storage.mode
-    });
-  } catch (err) {
-    const status = err.message.includes('Admin') || err.message.includes('Mã mời') ? 403 : 400;
-    res.status(status).json({ success: false, message: err.message });
-  }
-});
-
-app.post('/api/auth/web/login', async (req, res) => {
-  try {
-    const { username, password } = req.body;
-    const { user, sessionToken } = await authService.login({ username, password });
+    const { user, sessionToken } = await authService.loginWithPin(req.body?.pin, req.ip);
 
     authService.setSessionCookie(req, res, sessionToken);
     const ctx = await contextManager.getContextForUser(user);
@@ -112,7 +81,7 @@ app.post('/api/auth/web/login', async (req, res) => {
       storageMode: storage.mode
     });
   } catch (err) {
-    res.status(401).json({ success: false, message: err.message });
+    res.status(err.status || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -130,7 +99,7 @@ async function requireWebAuth(req, res, next) {
       return res.status(401).json({
         success: false,
         requireWebAuth: true,
-        message: 'Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập tài khoản web.'
+        message: 'Phiên đã hết hạn hoặc chưa nhập mã PIN.'
       });
     }
     req.webUser = user;
@@ -139,16 +108,6 @@ async function requireWebAuth(req, res, next) {
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
-}
-
-function requireAdmin(req, res, next) {
-  if (!req.webUser || req.webUser.role !== 'admin') {
-    return res.status(403).json({
-      success: false,
-      message: 'Chỉ tài khoản Quản trị viên (Admin) mới có quyền truy cập chức năng này.'
-    });
-  }
-  next();
 }
 
 app.use('/api', requireWebAuth);
@@ -161,25 +120,6 @@ app.get('/api/auth/web/me', (req, res) => {
     webUser: authService.sanitizeUser(req.webUser),
     storageMode: storage.mode
   });
-});
-
-app.post('/api/auth/web/change-password', async (req, res) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-    const { user, sessionToken } = await authService.changePassword(
-      req.webUser.id,
-      currentPassword,
-      newPassword
-    );
-    authService.setSessionCookie(req, res, sessionToken);
-    res.json({
-      success: true,
-      message: 'Đã đổi mật khẩu thành công!',
-      webUser: authService.sanitizeUser(user)
-    });
-  } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
-  }
 });
 
 // --- SSE ENDPOINT (PER WEB USER) ---
@@ -1290,127 +1230,13 @@ app.post('/api/steam/accounts/delete', (req, res) => {
   res.json(req.ctx.steamBooster.deleteSavedAccount(req.body.id));
 });
 
-// --- ADMIN PANEL ENDPOINTS (/api/admin/*) ---
+// --- DATA & BACKUP ENDPOINTS (/api/admin/*) ---
 
-app.get('/api/admin/overview', requireAdmin, async (req, res) => {
-  try {
-    const config = await storage.getConfig();
-    const users = await storage.listUsers();
-    const userDtos = users.map(u => {
-      const ctx = contextManager.getExistingContext(u.id);
-      return {
-        ...authService.sanitizeUser(u),
-        isPlayingAfk: ctx ? ctx.taskManager?.playtimeTask?.status === 'running' : false,
-        isStreaming: ctx ? Boolean(ctx.streamService?.status?.running) : false
-      };
-    });
-
-    res.json({
-      success: true,
-      storageMode: storage.mode,
-      pgError: storage.pgError || null,
-      config,
-      runtimeStats: contextManager.getStats(),
-      users: userDtos
-    });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
+app.get('/api/admin/overview', (req, res) => {
+  res.json({ success: true, storageMode: storage.mode, pgError: storage.pgError || null });
 });
 
-app.post('/api/admin/config', requireAdmin, async (req, res) => {
-  try {
-    const { allowRegistration, requireInviteCode, inviteCode } = req.body;
-    const updated = await storage.updateConfig({
-      ...(allowRegistration !== undefined ? { allowRegistration: Boolean(allowRegistration) } : {}),
-      ...(requireInviteCode !== undefined ? { requireInviteCode: Boolean(requireInviteCode) } : {}),
-      ...(inviteCode !== undefined ? { inviteCode: String(inviteCode).trim() } : {})
-    });
-    res.json({ success: true, config: updated });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-app.post('/api/admin/users', requireAdmin, async (req, res) => {
-  try {
-    const { username, password, displayName, role } = req.body;
-    const cleanUsername = String(username || '').trim().toLowerCase();
-    if (!/^[a-z0-9_.-]{3,32}$/.test(cleanUsername)) {
-      return res.status(400).json({ success: false, message: 'Username phải dài 3-32 ký tự (chữ thường, số, ., _, -).' });
-    }
-    if (!password || String(password).length < 6) {
-      return res.status(400).json({ success: false, message: 'Mật khẩu phải từ 6 ký tự trở lên.' });
-    }
-    const existing = await storage.getUserByUsername(cleanUsername);
-    if (existing) {
-      return res.status(400).json({ success: false, message: `Tài khoản "${cleanUsername}" đã tồn tại.` });
-    }
-    const created = await storage.createUser({
-      username: cleanUsername,
-      displayName: (displayName || cleanUsername).trim(),
-      passwordHash: authService.hashPassword(password),
-      role: role === 'admin' ? 'admin' : 'user'
-    });
-    res.json({ success: true, user: authService.sanitizeUser(created) });
-  } catch (err) {
-    res.status(400).json({ success: false, message: err.message });
-  }
-});
-
-app.patch('/api/admin/users/:id', requireAdmin, async (req, res) => {
-  try {
-    const targetId = req.params.id;
-    const target = await storage.getUserById(targetId);
-    if (!target) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng.' });
-    }
-
-    const { disabled, role, newPassword, displayName } = req.body;
-    if (targetId === req.webUser.id && (disabled === true || (role && role !== 'admin'))) {
-      return res.status(400).json({ success: false, message: 'Không thể tự khóa hoặc hạ quyền chính tài khoản Admin đang đăng nhập!' });
-    }
-
-    const updates = {};
-    if (disabled !== undefined) updates.disabled = Boolean(disabled);
-    if (role === 'admin' || role === 'user') updates.role = role;
-    if (displayName !== undefined) updates.displayName = String(displayName).trim();
-    if (newPassword) {
-      if (String(newPassword).length < 6) {
-        return res.status(400).json({ success: false, message: 'Mật khẩu mới phải từ 6 ký tự.' });
-      }
-      updates.passwordHash = authService.hashPassword(newPassword);
-      updates.tokenVersion = (target.tokenVersion || 1) + 1;
-    } else if (disabled === true) {
-      updates.tokenVersion = (target.tokenVersion || 1) + 1;
-    }
-
-    const updated = await storage.updateUser(targetId, updates);
-    if (updated.disabled) {
-      contextManager.destroyContext(targetId);
-    }
-
-    res.json({ success: true, user: authService.sanitizeUser(updated) });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-app.delete('/api/admin/users/:id', requireAdmin, async (req, res) => {
-  try {
-    const targetId = req.params.id;
-    if (targetId === req.webUser.id) {
-      return res.status(400).json({ success: false, message: 'Không thể tự xóa tài khoản Admin của chính mình!' });
-    }
-    contextManager.destroyContext(targetId);
-    await storage.deleteUser(targetId);
-    res.json({ success: true });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
-  }
-});
-
-app.get('/api/admin/backup', requireAdmin, async (req, res) => {
+app.get('/api/admin/backup', async (req, res) => {
   try {
     const backup = await storage.exportBackup();
     const dateStr = new Date().toISOString().slice(0, 10);
@@ -1422,7 +1248,7 @@ app.get('/api/admin/backup', requireAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/restore', requireAdmin, async (req, res) => {
+app.post('/api/admin/restore', async (req, res) => {
   try {
     const result = await storage.importBackup(req.body);
     // Reload active contexts after restore
@@ -1432,7 +1258,7 @@ app.post('/api/admin/restore', requireAdmin, async (req, res) => {
     await contextManager.restoreBackgroundContextsOnBoot();
     res.json({
       success: true,
-      message: `Đã khôi phục thành công ${result.importedCount} tài khoản web và kho Token!`,
+      message: `Đã khôi phục thành công dữ liệu và kho Token!`,
       ...result
     });
   } catch (err) {
@@ -1443,16 +1269,18 @@ app.post('/api/admin/restore', requireAdmin, async (req, res) => {
 // --- SERVER STARTUP ---
 
 async function start() {
-  console.log('--- KHỞI ĐỘNG SAMURAI // DISCORD MISSION CONTROL SUITE v6.0 (MULTI-USER) ---');
+  console.log('--- KHỞI ĐỘNG SAMURAI // DISCORD MISSION CONTROL SUITE v6.0 ---');
   await storage.init();
-  await authService.bootstrapAdminFromEnv();
   await detectables.init();
+  if (!authService.getPin()) {
+    console.warn('[Auth] ⚠️ Chưa đặt APP_PIN (6 chữ số): không ai đăng nhập được vào bảng điều khiển.');
+  }
   discordClient.ensureSessionCookies().catch(() => {});
   await contextManager.restoreBackgroundContextsOnBoot();
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`\n================================================================`);
-    console.log(`[SAMURAI SUITE v6.0 CYBERPUNK] Multi-User Dashboard: http://localhost:${PORT}`);
+    console.log(`[SAMURAI SUITE v6.0 CYBERPUNK] Dashboard: http://localhost:${PORT}`);
     console.log(`[STORAGE ENGINE] Mode: ${storage.mode.toUpperCase()}`);
     console.log(`================================================================\n`);
   });

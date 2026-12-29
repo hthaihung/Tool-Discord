@@ -71,7 +71,7 @@
           <h1 class="text-xl sm:text-2xl font-bold text-[#f4f7fb] tracking-[0.14em] uppercase cp-text-glow-crimson">
             MISSION <span class="text-[#ff2a3c]">CONTROL</span>
           </h1>
-          <p class="text-xs text-[#94a3b8] mt-1">Đăng nhập bảo mật AES-256 • Vận hành Cloud 24/7</p>
+          <p class="text-xs text-[#94a3b8] mt-1">Nhập mã PIN để vào • Vận hành Cloud 24/7</p>
         </div>
       </div>
 
@@ -79,89 +79,17 @@
       <div class="cp-panel cp-reticle overflow-hidden">
         <div class="cp-hazard-bar"></div>
 
-        <!-- First-Time Admin Setup Notice -->
-        <div id="firstAdminSetupBanner" class="hidden bg-[#e6192e]/10 border-b border-[#ff2a3c]/35 px-5 py-3 text-xs text-[#ffd0d5] flex items-start space-x-2.5">
-          <svg class="w-4 h-4 text-[#ff5c6c] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        <form id="formPinLogin" class="p-6 space-y-4">
           <div>
-            <div class="font-bold text-[#ff5c6c] uppercase tracking-wide">Khởi tạo hệ thống lần đầu</div>
-            <div class="text-[11px] text-[#dce4f0]/85 mt-0.5">Tài khoản đầu tiên được tạo sẽ tự động giữ quyền <strong>Admin Quản Trị</strong> và kế thừa dữ liệu hiện có.</div>
+            <label for="inputPin" class="block text-center text-[11px] font-bold text-[#8fb5d9] uppercase tracking-wider font-mono mb-2">Mã PIN 6 số</label>
+            <input type="password" id="inputPin" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="current-password" placeholder="••••••" class="w-full cp-input rounded-none px-4 py-3 text-2xl text-center font-mono tracking-[0.6em]">
           </div>
-        </div>
 
-        <!-- Mode Switcher Tabs -->
-        <div id="authModeTabs" class="grid grid-cols-2 bg-[#07080c] border-b border-[#8fb5d9]/20 p-1.5 gap-1.5">
-          <button type="button" id="tabBtnWebLogin" class="py-2.5 text-xs font-bold uppercase tracking-wider transition-all cp-btn-yellow cp-chamfer-sm cursor-pointer">
-            Đăng Nhập
+          <div id="pinAlert" class="hidden text-xs p-3 border font-mono"></div>
+
+          <button type="submit" id="btnPinSubmit" class="w-full cp-btn-yellow cp-chamfer-sm py-3 text-sm uppercase tracking-wider cursor-pointer">
+            Vào Bảng Điều Khiển
           </button>
-          <button type="button" id="tabBtnWebRegister" class="py-2.5 text-xs font-bold uppercase tracking-wider transition-all text-[#94a3b8] hover:text-[#8fb5d9] cp-chamfer-sm cursor-pointer">
-            Đăng Ký Mới
-          </button>
-        </div>
-
-        <!-- Loading indicator before config loads -->
-        <div id="authLoadingState" class="p-8 text-center space-y-3">
-          <div class="w-8 h-8 border-2 border-[#8fb5d9] border-t-transparent rounded-full animate-spin mx-auto"></div>
-          <div class="text-xs text-[#8fb5d9] font-mono uppercase tracking-wider">Đang đồng bộ phiên truy cập...</div>
-        </div>
-
-        <!-- Login Form -->
-        <form id="formWebLogin" class="hidden p-6 space-y-4">
-          <div>
-            <label for="loginUsername" class="block text-[11px] font-bold text-[#8fb5d9] uppercase tracking-wider font-mono mb-1.5">Tên đăng nhập (Operator ID):</label>
-            <input type="text" id="loginUsername" required autocomplete="username" placeholder="Nhập tên đăng nhập..." class="w-full cp-input rounded-none px-4 py-2.5 text-sm">
-          </div>
-          <div>
-            <label for="loginPassword" class="block text-[11px] font-bold text-[#8fb5d9] uppercase tracking-wider font-mono mb-1.5">Mật khẩu (Passkey):</label>
-            <div class="relative">
-              <input type="password" id="loginPassword" required autocomplete="current-password" placeholder="Nhập mật khẩu..." class="w-full cp-input rounded-none px-4 py-2.5 text-sm pr-16">
-              <button type="button" data-toggle-pass="loginPassword" class="btn-toggle-pass absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[#94a3b8] hover:text-[#ff5c6c] px-2.5 py-1 border border-[#8fb5d9]/20 bg-[#12141b] cursor-pointer">Hiện</button>
-            </div>
-          </div>
-
-          <div id="webLoginAlert" class="hidden text-xs p-3 border font-mono"></div>
-
-          <button type="submit" id="btnWebLoginSubmit" class="w-full cp-btn-yellow cp-chamfer-sm py-3 text-sm uppercase tracking-wider cursor-pointer">
-            Đăng Nhập Vào Bảng Điều Khiển
-          </button>
-        </form>
-
-        <!-- Register Form -->
-        <form id="formWebRegister" class="hidden p-6 space-y-4">
-          <div id="regDisabledNotice" class="hidden bg-[#ff2e63]/10 border border-[#ff2e63]/40 text-[#ff84ab] text-xs p-3.5 font-mono text-center">
-            Quản trị viên hiện đang tạm khóa chức năng tự đăng ký tài khoản mới.
-          </div>
-
-          <div id="regFieldsContainer" class="space-y-4">
-            <div>
-              <label for="regUsername" class="block text-[11px] font-bold text-[#8fb5d9] uppercase tracking-wider font-mono mb-1.5">Tên đăng nhập (3-32 ký tự, không dấu):</label>
-              <input type="text" id="regUsername" required autocomplete="username" placeholder="Ví dụ: vlnh, hoang1211..." class="w-full cp-input px-4 py-2.5 text-sm">
-            </div>
-            <div>
-              <label for="regDisplayName" class="block text-[11px] font-bold text-[#94a3b8] uppercase tracking-wider font-mono mb-1.5">Tên hiển thị (Tùy chọn):</label>
-              <input type="text" id="regDisplayName" placeholder="Ví dụ: Hoàng Vĩnh..." class="w-full cp-input px-4 py-2.5 text-sm">
-            </div>
-            <div>
-              <label for="regPassword" class="block text-[11px] font-bold text-[#8fb5d9] uppercase tracking-wider font-mono mb-1.5">Mật khẩu (Tối thiểu 6 ký tự):</label>
-              <div class="relative">
-                <input type="password" id="regPassword" required autocomplete="new-password" placeholder="Nhập mật khẩu..." class="w-full cp-input px-4 py-2.5 text-sm pr-16">
-                <button type="button" data-toggle-pass="regPassword" class="btn-toggle-pass absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-mono text-[#94a3b8] hover:text-[#ff5c6c] px-2.5 py-1 border border-[#8fb5d9]/20 bg-[#12141b] cursor-pointer">Hiện</button>
-              </div>
-            </div>
-            <div>
-              <label for="regPasswordConfirm" class="block text-[11px] font-bold text-[#8fb5d9] uppercase tracking-wider font-mono mb-1.5">Nhập lại mật khẩu:</label>
-              <input type="password" id="regPasswordConfirm" required autocomplete="new-password" placeholder="Xác nhận lại mật khẩu..." class="w-full cp-input px-4 py-2.5 text-sm">
-            </div>
-            <div id="regInviteCodeBox" class="hidden">
-              <label for="regInviteCode" class="block text-[11px] font-bold text-[#ff5c6c] uppercase tracking-wider font-mono mb-1.5">Mã Mời (Invite Code):</label>
-              <input type="text" id="regInviteCode" placeholder="Nhập mã mời từ Admin..." class="w-full cp-input px-4 py-2.5 text-sm font-mono border-[#ff2a3c]/45">
-            </div>
-
-            <div id="webRegisterAlert" class="hidden text-xs p-3 border font-mono"></div>
-
-            <button type="submit" id="btnWebRegisterSubmit" class="w-full cp-btn-emerald cp-chamfer-sm py-3 text-sm uppercase tracking-wider cursor-pointer">
-              Tạo Tài Khoản &amp; Kích Hoạt Ngay
-            </button>
-          </div>
         </form>
       </div>
 
@@ -221,22 +149,9 @@
           </button>
         </div>
 
-        <!-- Logged-In Web User Pill -->
-        <div id="webUserArea" class="flex items-center space-x-2 bg-[#0b0c10] pl-3 pr-1.5 py-1 border border-[#8fb5d9]/25 cp-chamfer-sm">
-          <div class="flex flex-col leading-tight">
-            <div class="flex items-center space-x-1.5">
-              <span id="webUserDisplayName" class="text-xs font-bold text-[#f4f7fb] max-w-[110px] truncate">--</span>
-              <span id="webUserRoleBadge" class="text-[9px] font-mono px-1.5 py-0.5 bg-[#8fb5d9]/15 text-[#8fb5d9] border border-[#8fb5d9]/35 font-bold">USER</span>
-            </div>
-            <span class="text-[10px] text-[#94a3b8] font-mono">Tài khoản Web</span>
-          </div>
-          <button id="btnOpenChangePass" title="Đổi mật khẩu Web" aria-label="Đổi mật khẩu Web" class="text-[#94a3b8] hover:text-[#ff5c6c] hover:bg-[#191c26] p-1.5 transition-colors cursor-pointer">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
-          </button>
-          <button id="btnWebLogout" title="Đăng xuất tài khoản Web" aria-label="Đăng xuất tài khoản Web" class="text-[#94a3b8] hover:text-[#ff2e63] hover:bg-[#ff2e63]/10 p-1.5 transition-colors cursor-pointer">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-          </button>
-        </div>
+        <button type="button" id="btnWebLogout" title="Khóa (cần nhập lại PIN)" aria-label="Khóa bảng điều khiển" class="text-[#94a3b8] hover:text-[#ff2e63] hover:bg-[#ff2e63]/10 bg-[#0b0c10] border border-[#8fb5d9]/25 cp-chamfer-sm p-2 transition-colors cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+        </button>
       </div>
     </div>
 
@@ -250,7 +165,7 @@
       <button type="button" data-mobile-tab="tab-chat" class="mobile-tab-btn shrink-0 px-3 py-1.5 text-[11px] font-bold bg-[#12141b] text-[#94a3b8] border border-[#8fb5d9]/25 cp-chamfer-sm whitespace-nowrap cursor-pointer">3. Tin Nhắn</button>
       <button type="button" data-mobile-tab="tab-friends" class="mobile-tab-btn shrink-0 px-3 py-1.5 text-[11px] font-bold bg-[#12141b] text-[#94a3b8] border border-[#8fb5d9]/25 cp-chamfer-sm whitespace-nowrap cursor-pointer">4. Bạn Bè</button>
       <button type="button" data-mobile-tab="tab-servers" class="mobile-tab-btn shrink-0 px-3 py-1.5 text-[11px] font-bold bg-[#12141b] text-[#94a3b8] border border-[#8fb5d9]/25 cp-chamfer-sm whitespace-nowrap cursor-pointer">5. Server</button>
-      <button type="button" id="mobileNavBtnAdminTab" data-mobile-tab="tab-admin" class="hidden mobile-tab-btn shrink-0 px-3 py-1.5 text-[11px] font-bold bg-[#ff2e63]/15 text-[#ff84ab] border border-[#ff2e63]/40 cp-chamfer-sm whitespace-nowrap cursor-pointer">9. Admin</button>
+      <button type="button" id="mobileNavBtnAdminTab" data-mobile-tab="tab-admin" class="mobile-tab-btn shrink-0 px-3 py-1.5 text-[11px] font-bold bg-[#ff2e63]/15 text-[#ff84ab] border border-[#ff2e63]/40 cp-chamfer-sm whitespace-nowrap cursor-pointer">9. Sao Lưu</button>
     </div>
   </header>
 
@@ -372,18 +287,17 @@
             <span id="sidebarQuestBadge" class="text-[9px] bg-[#ffaa00]/15 text-[#ffb830] px-1.5 py-0.5 border border-[#ffaa00]/40 font-mono font-bold flex-shrink-0">Orbs</span>
           </button>
 
-          <!-- 9. Quản Trị Hệ Thống (ADMIN ONLY) -->
-          <button id="navBtnAdminTab" data-tab="tab-admin" class="hidden tab-btn w-full px-3 py-2.5 font-bold text-xs transition-all flex items-center justify-between text-[#94a3b8] hover:text-[#f4f7fb] hover:bg-[#ff2e63]/12 border border-transparent hover:border-[#ff2e63]/40 text-left cursor-pointer group">
+          <!-- 9. Sao Lưu & Khôi Phục -->
+          <button id="navBtnAdminTab" data-tab="tab-admin" class="tab-btn w-full px-3 py-2.5 font-bold text-xs transition-all flex items-center justify-between text-[#94a3b8] hover:text-[#f4f7fb] hover:bg-[#ff2e63]/12 border border-transparent hover:border-[#ff2e63]/40 text-left cursor-pointer group">
             <div class="flex items-center space-x-3 truncate">
               <div class="w-8 h-8 bg-[#240a11] text-[#ff7a98] border border-[#ff2e63]/40 flex items-center justify-center flex-shrink-0 cp-chamfer-sm group-hover:scale-105 transition-transform">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
               </div>
               <div class="truncate">
-                <div class="font-bold text-[#ff94ac] text-xs truncate">9. Quản Trị Server</div>
-                <div class="text-[10px] text-[#94a3b8] font-mono truncate">User Web, Mã Mời, Backup</div>
+                <div class="font-bold text-[#ff94ac] text-xs truncate">9. Sao Lưu Dữ Liệu</div>
+                <div class="text-[10px] text-[#94a3b8] font-mono truncate">Backup &amp; khôi phục</div>
               </div>
             </div>
-            <span class="text-[9px] bg-[#ff2e63]/20 text-[#ff94ac] px-1.5 py-0.5 border border-[#ff2e63]/45 font-mono font-bold flex-shrink-0">ADMIN</span>
           </button>
         </nav>
 
@@ -422,7 +336,7 @@
             </div>
             <div>
               <h3 class="text-sm font-bold text-[#ff5c6c] uppercase tracking-wide">Nạp Mã Token Discord Vào Két Mã Hóa</h3>
-              <p class="text-xs text-[#dce4f0]/85">Token được mã hóa AES-256 và lưu bền vững vào tài khoản <strong id="onboardingWebUsername" class="text-[#8fb5d9] font-mono">--</strong>. Lần sau mở lại tự động sẵn sàng!</p>
+              <p class="text-xs text-[#dce4f0]/85">Token được mã hóa AES-256 và lưu bền vững trên server. Lần sau mở lại tự động sẵn sàng!</p>
             </div>
           </div>
         </div>
@@ -1901,15 +1815,15 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- TAB 9: QUẢN TRỊ HỆ THỐNG (ADMIN ONLY)       -->
+        <!-- TAB 9: SAO LƯU & KHÔI PHỤC              -->
         <!-- ========================================== -->
         <div id="tab-admin" class="tab-content hidden p-5 sm:p-6 space-y-6">
           <div class="cp-module-banner border-l-[#ff2e63] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div class="text-[10px] font-mono text-[#ff5c8d] uppercase tracking-[0.18em] mb-0.5">MOD-09 // SYSADMIN OVERRIDE</div>
-              <h2 class="text-base sm:text-lg font-bold text-[#f4f7fb]">Trung Tâm Quản Trị Server &amp; Tài Khoản Web</h2>
+              <div class="text-[10px] font-mono text-[#ff5c8d] uppercase tracking-[0.18em] mb-0.5">MOD-09 // DATA VAULT</div>
+              <h2 class="text-base sm:text-lg font-bold text-[#f4f7fb]">Sao Lưu &amp; Khôi Phục Dữ Liệu</h2>
               <p class="text-xs text-[#94a3b8] mt-1">
-                Quản lý người dùng Web, cấu hình Mã Mời / Tự Đăng Ký và Sao lưu / Khôi phục cơ sở dữ liệu.
+                Tải file sao lưu hoặc khôi phục cơ sở dữ liệu.
               </p>
             </div>
             <button id="btnRefreshAdminOverview" class="cp-btn-cyan cp-chamfer-sm text-xs px-4 py-2.5 font-mono cursor-pointer shrink-0">
@@ -1917,7 +1831,7 @@
             </button>
           </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="grid grid-cols-1 gap-5">
             <div class="cp-card p-5 space-y-4">
               <div class="flex items-center justify-between">
                 <h3 class="text-sm font-bold text-[#f4f7fb] font-mono uppercase">Cơ Sở Dữ Liệu &amp; Sao Lưu</h3>
@@ -1935,66 +1849,8 @@
               </div>
             </div>
 
-            <div class="cp-card p-5 space-y-4">
-              <h3 class="text-sm font-bold text-[#f4f7fb] font-mono uppercase">Chính Sách Đăng Ký Tài Khoản Web</h3>
-              <div class="space-y-3">
-                <label class="flex items-center justify-between bg-[#07080c] px-4 py-2.5 border border-[#8fb5d9]/25 cursor-pointer">
-                  <span class="text-xs text-[#f4f7fb] font-semibold">Cho phép người mới tự Đăng Ký tài khoản</span>
-                  <input type="checkbox" id="adminToggleAllowReg" class="w-4 h-4 accent-[#ff2a3c]">
-                </label>
-                <label class="flex items-center justify-between bg-[#07080c] px-4 py-2.5 border border-[#8fb5d9]/25 cursor-pointer">
-                  <span class="text-xs text-[#f4f7fb] font-semibold">Bắt buộc nhập Mã Mời (Invite Code)</span>
-                  <input type="checkbox" id="adminToggleRequireInvite" class="w-4 h-4 accent-[#ff2a3c]">
-                </label>
-                <div class="flex items-center space-x-2">
-                  <input type="text" id="adminInputInviteCode" placeholder="Nhập Mã Mời (VD: NIGHTCITY2077)..." class="flex-1 cp-input px-3.5 py-2 text-xs font-mono">
-                  <button id="btnAdminSaveConfig" class="cp-btn-yellow cp-chamfer-sm px-4 py-2 text-xs cursor-pointer">
-                    Lưu Cấu Hình
-                  </button>
-                </div>
-              </div>
-            </div>
           </div>
 
-          <!-- Create Web User Form -->
-          <div class="cp-card p-5 space-y-3">
-            <h3 class="text-sm font-bold text-[#ff5c6c] font-mono uppercase">+ Cấp Tài Khoản Web Mới (Thủ Công)</h3>
-            <div class="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
-              <input type="text" id="adminCreateUsername" placeholder="Username (VD: user02)" class="cp-input px-3 py-2 text-xs">
-              <input type="text" id="adminCreateDisplayName" placeholder="Tên hiển thị" class="cp-input px-3 py-2 text-xs">
-              <input type="password" id="adminCreatePassword" placeholder="Mật khẩu (>= 6 ký tự)" class="cp-input px-3 py-2 text-xs">
-              <select id="adminCreateRole" class="cp-input px-3 py-2 text-xs">
-                <option value="user">Member (Người dùng)</option>
-                <option value="admin">Admin (Quản trị)</option>
-              </select>
-              <button id="btnAdminCreateUser" class="cp-btn-cyan cp-chamfer-sm px-4 py-2 text-xs cursor-pointer">
-                + Tạo Tài Khoản
-              </button>
-            </div>
-          </div>
-
-          <!-- Users List Table -->
-          <div class="cp-card overflow-hidden">
-            <div class="px-5 py-3.5 border-b border-[#8fb5d9]/20 flex items-center justify-between">
-              <h3 class="text-sm font-bold text-[#f4f7fb] font-mono uppercase">Danh Sách Người Dùng Web (<span id="adminUserCount">0</span>)</h3>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
-                <thead class="bg-[#07080c] text-[#8fb5d9] uppercase font-mono text-[11px] border-b border-[#8fb5d9]/20">
-                  <tr>
-                    <th class="px-4 py-3">Tài Khoản Web</th>
-                    <th class="px-4 py-3">Quyền</th>
-                    <th class="px-4 py-3">Token Discord Đã Lưu</th>
-                    <th class="px-4 py-3">Trạng Thái 24/7</th>
-                    <th class="px-4 py-3 text-right">Thao Tác</th>
-                  </tr>
-                </thead>
-                <tbody id="adminUsersTableBody" class="divide-y divide-[#8fb5d9]/10">
-                  <tr><td colspan="5" class="p-6 text-center text-[#94a3b8]">Đang tải danh sách...</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
         </div>
 
       </div>
@@ -2074,34 +1930,6 @@
           <button id="btnSubmitToken" class="cp-btn-yellow cp-chamfer-sm px-5 py-2.5 text-xs uppercase tracking-wider flex items-center space-x-2 cursor-pointer">
             <span>💾 Lưu Vào Két &amp; Kết Nối</span>
           </button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- CHANGE WEB PASSWORD MODAL -->
-  <div id="changePasswordModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop hidden">
-    <div class="cp-panel cp-reticle max-w-md w-full overflow-hidden">
-      <div class="cp-hazard-bar"></div>
-      <div class="p-6 space-y-4">
-        <div class="flex items-center justify-between border-b border-[#8fb5d9]/25 pb-3">
-          <h3 class="text-base font-bold text-[#8fb5d9] uppercase font-mono">Đổi Mật Khẩu Tài Khoản Web</h3>
-          <button id="btnCloseChangePassModal" aria-label="Đóng hộp thoại" class="text-[#94a3b8] hover:text-[#ff5c6c] p-1 cursor-pointer">✕</button>
-        </div>
-        <div class="space-y-3">
-          <div>
-            <label for="inputCurWebPass" class="block text-[11px] font-bold text-[#94a3b8] font-mono uppercase mb-1">Mật khẩu hiện tại:</label>
-            <input type="password" id="inputCurWebPass" class="w-full cp-input px-4 py-2 text-xs">
-          </div>
-          <div>
-            <label for="inputNewWebPass" class="block text-[11px] font-bold text-[#94a3b8] font-mono uppercase mb-1">Mật khẩu mới (tối thiểu 6 ký tự):</label>
-            <input type="password" id="inputNewWebPass" class="w-full cp-input px-4 py-2 text-xs">
-          </div>
-        </div>
-        <div id="changePassAlert" class="hidden text-xs p-3 border font-mono"></div>
-        <div class="flex justify-end space-x-2 pt-2">
-          <button id="btnCancelChangePass" class="px-4 py-2 text-xs text-[#94a3b8] hover:text-white cursor-pointer">Hủy</button>
-          <button id="btnSubmitChangePass" class="cp-btn-yellow cp-chamfer-sm px-5 py-2 text-xs uppercase cursor-pointer">Cập Nhật Mật Khẩu</button>
         </div>
       </div>
     </div>

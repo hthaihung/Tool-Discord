@@ -257,9 +257,8 @@ class ContextManager {
 
   async restoreBackgroundContextsOnBoot() {
     try {
-      const users = await storage.listUsers();
-      for (const u of users) {
-        if (u.disabled) continue;
+      const owner = await storage.getOwner();
+      for (const u of owner ? [owner] : []) {
         const hasAutoStream = Boolean(u.runtimePrefs?.activeStream?.running);
         const hasAutoPlaytime = Boolean(u.runtimePrefs?.activePlaytime?.running);
         const hasQuestAutopilot = Boolean(u.runtimePrefs?.questAutopilot?.enabled);
@@ -268,7 +267,7 @@ class ContextManager {
           hasAutoStream ||
           hasQuestAutopilot ||
           Boolean(u.steamConfig?.refreshToken || u.steamConfig?.username) ||
-          (u.role === 'admin' && (u.discordAccounts || []).length > 0);
+          (u.discordAccounts || []).length > 0;
 
         if (shouldAutoBoot) {
           const ctx = new UserContext(u);

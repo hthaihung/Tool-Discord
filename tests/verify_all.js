@@ -806,12 +806,11 @@ async function testHttpRoutesInMemoryServer() {
     assert.strictEqual(healthRes.status, 200);
     assert.strictEqual(healthRes.data.version, '6.0.0');
 
-    // 2. Register web user (in memory) and keep session cookie
-    const regRes = await axios.post(`${baseUrl}/api/auth/web/register`, {
-      username: 'netrunner_qa',
-      password: 'Password123!',
-      displayName: 'Netrunner QA',
-    });
+    // 2. Unlock with the 6-digit PIN and keep the session cookie
+    process.env.APP_PIN = '482913';
+    const wrongPin = await axios.post(`${baseUrl}/api/auth/web/pin`, { pin: '000000' }, { validateStatus: () => true });
+    assert.strictEqual(wrongPin.status, 401, 'Wrong PIN must be rejected');
+    const regRes = await axios.post(`${baseUrl}/api/auth/web/pin`, { pin: '482913' });
     assert.strictEqual(regRes.data.success, true);
     const cookie = (regRes.headers['set-cookie'] || [])[0].split(';')[0];
     const authHeaders = { Cookie: cookie, ...originHeader };
@@ -1165,7 +1164,7 @@ async function testHttpRoutesInMemoryServer() {
     const activeAfter4004 = ctx.accountVault.getActiveAccount();
     assert.strictEqual(activeAfter4004.tokenStatus, activeBefore4004.tokenStatus, 'Stale token 4004 must never expire newer active account');
 
-    // 6. Boot auto-restore for non-admin user with activeStream.running + questAutopilot.enabled
+    // 6. Boot auto-restore for the owner with activeStream.running + questAutopilot.enabled
     const StreamService = require('../services/streamService');
     const origStartStream = StreamService.prototype.startStream;
     let bootStreamArgs = null;
@@ -1218,14 +1217,14 @@ async function testHttpRoutesInMemoryServer() {
         },
       }),
     };
-    storage.fileData.users.push(nonAdminBootUser);
+    storage.fileData.users = [nonAdminBootUser]; // web cá nhân: chỉ khôi phục chủ sở hữu
     const origGwConnect = DiscordGatewayManager.prototype.connect;
     DiscordGatewayManager.prototype.connect = () => {};
     try {
       await contextManager.restoreBackgroundContextsOnBoot();
       await new Promise((r) => setTimeout(r, 80));
       const bootedCtx = contextManager.getExistingContext('u_boot_nonadmin');
-      assert(bootedCtx, 'Non-admin user with activeStream & questAutopilot must auto-boot');
+      assert(bootedCtx, 'Owner with activeStream & questAutopilot must auto-boot');
       assert(bootStreamArgs, 'Boot restore must invoke streamService.startStream');
       assert.strictEqual(bootStreamArgs.streamerToken, 'boot_streamer_tok');
       assert.strictEqual(bootStreamArgs.viewerToken, 'boot_custom_viewer_tok');
