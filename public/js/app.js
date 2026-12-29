@@ -1,9 +1,8 @@
-// SAMURAI // Discord Mission Control Suite v6.0 - Multi-User Frontend Application Logic
+// SAMURAI // Discord Mission Control Suite v6.0 - Frontend Application Logic
 
 class App {
   constructor() {
     this.webUser = null;
-    this.webAuthConfig = null;
     this.storageMode = 'file';
     this.user = null;
     this.hasDiscordToken = false;
@@ -104,22 +103,11 @@ class App {
   }
 
   async loadWebAuthConfig() {
-    const loadingEl = document.getElementById('authLoadingState');
-    const loginForm = document.getElementById('formWebLogin');
-    const regForm = document.getElementById('formWebRegister');
-    const setupBanner = document.getElementById('firstAdminSetupBanner');
-    const regDisabledNotice = document.getElementById('regDisabledNotice');
-    const regFields = document.getElementById('regFieldsContainer');
-    const inviteBox = document.getElementById('regInviteCodeBox');
     const storageBadge = document.getElementById('authStorageBadge');
-
     try {
       const res = await fetch('/api/auth/web/config');
       const cfg = await res.json();
-      this.webAuthConfig = cfg;
       if (typeof cfg.isCloudHost === 'boolean') this.isCloudHost = cfg.isCloudHost;
-
-      if (loadingEl) loadingEl.classList.add('hidden');
 
       if (storageBadge) {
         if (cfg.storageMode === 'postgres') {
@@ -129,54 +117,20 @@ class App {
         }
       }
 
-      if (!cfg.initialized) {
-        // First time setup: default to Register tab as Admin
-        if (setupBanner) setupBanner.classList.remove('hidden');
-        this.switchWebAuthTab('register');
-        if (regDisabledNotice) regDisabledNotice.classList.add('hidden');
-        if (regFields) regFields.classList.remove('hidden');
-        if (inviteBox) inviteBox.classList.add('hidden');
-      } else {
-        if (setupBanner) setupBanner.classList.add('hidden');
-        this.switchWebAuthTab('login');
-        if (cfg.allowRegistration === false) {
-          if (regDisabledNotice) regDisabledNotice.classList.remove('hidden');
-          if (regFields) regFields.classList.add('hidden');
-        } else {
-          if (regDisabledNotice) regDisabledNotice.classList.add('hidden');
-          if (regFields) regFields.classList.remove('hidden');
-          if (inviteBox) {
-            if (cfg.requireInviteCode) inviteBox.classList.remove('hidden');
-            else inviteBox.classList.add('hidden');
-          }
-        }
+      if (!cfg.pinConfigured) {
+        this.showPinError('Chưa đặt mã PIN. Hãy thêm biến môi trường APP_PIN (6 chữ số) rồi khởi động lại.');
       }
     } catch (e) {
-      if (loadingEl) loadingEl.classList.add('hidden');
-      if (loginForm) loginForm.classList.remove('hidden');
-      if (regForm) regForm.classList.add('hidden');
+      this.showPinError(`Lỗi kết nối: ${e.message}`);
     }
+    document.getElementById('inputPin')?.focus();
   }
 
-  switchWebAuthTab(tab) {
-    const btnLogin = document.getElementById('tabBtnWebLogin');
-    const btnReg = document.getElementById('tabBtnWebRegister');
-    const loginForm = document.getElementById('formWebLogin');
-    const regForm = document.getElementById('formWebRegister');
-
-    if (tab === 'register') {
-      if (btnLogin) btnLogin.className = 'py-2.5 text-xs font-bold uppercase tracking-wider transition-all text-[#94a3b8] hover:text-[#8fb5d9] cp-chamfer-sm cursor-pointer';
-      if (btnReg) btnReg.className = 'py-2.5 text-xs font-bold uppercase tracking-wider transition-all cp-btn-yellow cp-chamfer-sm cursor-pointer';
-      if (loginForm) loginForm.classList.add('hidden');
-      if (regForm) regForm.classList.remove('hidden');
-      setTimeout(() => document.getElementById('regUsername')?.focus(), 50);
-    } else {
-      if (btnLogin) btnLogin.className = 'py-2.5 text-xs font-bold uppercase tracking-wider transition-all cp-btn-yellow cp-chamfer-sm cursor-pointer';
-      if (btnReg) btnReg.className = 'py-2.5 text-xs font-bold uppercase tracking-wider transition-all text-[#94a3b8] hover:text-[#8fb5d9] cp-chamfer-sm cursor-pointer';
-      if (loginForm) loginForm.classList.remove('hidden');
-      if (regForm) regForm.classList.add('hidden');
-      setTimeout(() => document.getElementById('loginUsername')?.focus(), 50);
-    }
+  showPinError(message) {
+    const alertEl = document.getElementById('pinAlert');
+    if (!alertEl) return;
+    alertEl.className = 'cp-chamfer-sm text-xs p-3 border font-mono bg-[#ff2e63]/12 border-[#ff2e63]/45 text-[#ff84ab] block';
+    alertEl.textContent = `❌ ${message}`;
   }
 
   showAuthGate() {
@@ -201,7 +155,7 @@ class App {
     document.getElementById('appHeader')?.classList.remove('hidden');
     document.getElementById('appMain')?.classList.remove('hidden');
 
-    this.renderWebUserBadge();
+    this.renderStorageMode();
     this.updateOnboardingBanner();
 
     if (!this.dashboardInitialized) {
@@ -220,27 +174,8 @@ class App {
     this.steamPollInterval = setInterval(() => this.loadSteamStatus(), 15000);
   }
 
-  renderWebUserBadge() {
-    if (!this.webUser) return;
-    const nameEl = document.getElementById('webUserDisplayName');
-    const roleEl = document.getElementById('webUserRoleBadge');
-    const adminNavBtn = document.getElementById('navBtnAdminTab');
-    const mobileAdminBtn = document.getElementById('mobileNavBtnAdminTab');
+  renderStorageMode() {
     const storageEl = document.getElementById('sidebarStorageModeText');
-
-    if (nameEl) nameEl.textContent = this.webUser.displayName || this.webUser.username;
-    if (roleEl) {
-      if (this.webUser.role === 'admin') {
-        roleEl.textContent = 'ADMIN';
-        roleEl.className = 'text-[9px] font-mono px-1.5 py-0.5 bg-[#ff2e63]/20 text-[#ff5c8d] border border-[#ff2e63]/45 font-bold';
-      } else {
-        roleEl.textContent = 'USER';
-        roleEl.className = 'text-[9px] font-mono px-1.5 py-0.5 bg-[#8fb5d9]/15 text-[#8fb5d9] border border-[#8fb5d9]/40 font-bold';
-      }
-    }
-    const isAdmin = this.webUser.role === 'admin';
-    if (adminNavBtn) adminNavBtn.classList.toggle('hidden', !isAdmin);
-    if (mobileAdminBtn) mobileAdminBtn.classList.toggle('hidden', !isAdmin);
     if (storageEl) {
       storageEl.textContent = this.storageMode === 'postgres' ? 'PostgreSQL DB' : 'JSON Vault';
       storageEl.className = this.storageMode === 'postgres' ? 'text-[#05ffa1] font-mono font-bold' : 'text-[#ff5c6c] font-mono font-bold';
@@ -249,10 +184,7 @@ class App {
 
   updateOnboardingBanner() {
     const banner = document.getElementById('noDiscordTokenBanner');
-    const unameEl = document.getElementById('onboardingWebUsername');
     if (!banner || !this.webUser) return;
-
-    if (unameEl) unameEl.textContent = this.webUser.username;
 
     if (!this.hasDiscordToken && (!this.accounts || this.accounts.length === 0)) {
       banner.classList.remove('hidden');
@@ -262,115 +194,41 @@ class App {
   }
 
   setupWebAuthListeners() {
-    document.getElementById('tabBtnWebLogin')?.addEventListener('click', () => this.switchWebAuthTab('login'));
-    document.getElementById('tabBtnWebRegister')?.addEventListener('click', () => this.switchWebAuthTab('register'));
-
-    document.querySelectorAll('.btn-toggle-pass').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const target = document.getElementById(btn.dataset.togglePass);
-        if (!target) return;
-        target.type = target.type === 'password' ? 'text' : 'password';
-        btn.textContent = target.type === 'password' ? 'Hiện' : 'Ẩn';
-      });
+    const pinInput = document.getElementById('inputPin');
+    // Chỉ nhận chữ số, đủ 6 số thì tự vào
+    pinInput?.addEventListener('input', () => {
+      pinInput.value = pinInput.value.replace(/\D/g, '').slice(0, 6);
+      if (pinInput.value.length === 6) document.getElementById('formPinLogin')?.requestSubmit();
     });
 
-    document.getElementById('formWebLogin')?.addEventListener('submit', async (e) => {
+    document.getElementById('formPinLogin')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const username = document.getElementById('loginUsername')?.value.trim();
-      const password = document.getElementById('loginPassword')?.value || '';
-      const alertEl = document.getElementById('webLoginAlert');
-      const btn = document.getElementById('btnWebLoginSubmit');
+      const btn = document.getElementById('btnPinSubmit');
+      const pin = pinInput?.value || '';
+      if (!/^\d{6}$/.test(pin) || btn?.disabled) return;
 
-      if (alertEl) alertEl.classList.add('hidden');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Đang xác thực...';
-      }
+      document.getElementById('pinAlert')?.classList.add('hidden');
+      if (btn) btn.disabled = true;
 
       try {
-        const res = await fetch('/api/auth/web/login', {
+        const res = await fetch('/api/auth/web/pin', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({ pin })
         });
         const data = await res.json();
         if (data.success) {
           this.accounts = data.accounts || [];
           this.hasDiscordToken = (this.accounts || []).some(a => a.isActive && a.hasToken);
           this.enterDashboard(data.webUser, data.storageMode);
-          this.showToast(`Chào mừng trở lại, ${data.webUser.displayName || data.webUser.username}!`, 'success');
-        } else if (alertEl) {
-          alertEl.className = 'cp-chamfer-sm text-xs p-3 border font-mono bg-[#ff2e63]/12 border-[#ff2e63]/45 text-[#ff84ab] block';
-          alertEl.textContent = `❌ ${data.message || 'Đăng nhập thất bại.'}`;
+        } else {
+          this.showPinError(data.message || 'Sai mã PIN.');
         }
       } catch (err) {
-        if (alertEl) {
-          alertEl.className = 'cp-chamfer-sm text-xs p-3 border font-mono bg-[#ff2e63]/12 border-[#ff2e63]/45 text-[#ff84ab] block';
-          alertEl.textContent = `❌ Lỗi kết nối: ${err.message}`;
-        }
+        this.showPinError(`Lỗi kết nối: ${err.message}`);
       } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = 'Đăng Nhập Vào Bảng Điều Khiển';
-        }
-      }
-    });
-
-    document.getElementById('formWebRegister')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const username = document.getElementById('regUsername')?.value.trim();
-      const displayName = document.getElementById('regDisplayName')?.value.trim();
-      const password = document.getElementById('regPassword')?.value || '';
-      const confirm = document.getElementById('regPasswordConfirm')?.value || '';
-      const inviteCode = document.getElementById('regInviteCode')?.value.trim() || '';
-      const alertEl = document.getElementById('webRegisterAlert');
-      const btn = document.getElementById('btnWebRegisterSubmit');
-
-      if (alertEl) alertEl.classList.add('hidden');
-      if (password !== confirm) {
-        if (alertEl) {
-          alertEl.className = 'cp-chamfer-sm text-xs p-3 border font-mono bg-[#ff2e63]/12 border-[#ff2e63]/45 text-[#ff84ab] block';
-          alertEl.textContent = '❌ Mật khẩu nhập lại không khớp!';
-        }
-        return;
-      }
-
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Đang tạo tài khoản...';
-      }
-
-      try {
-        const res = await fetch('/api/auth/web/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, displayName, password, inviteCode })
-        });
-        const data = await res.json();
-        if (data.success) {
-          this.accounts = data.accounts || [];
-          this.hasDiscordToken = (this.accounts || []).some(a => a.isActive && a.hasToken);
-          this.enterDashboard(data.webUser, data.storageMode);
-          this.showToast(
-            data.isFirstAdmin
-              ? `👑 Đã khởi tạo Admin "${data.webUser.username}" thành công!`
-              : `✅ Đăng ký thành công! Hãy dán Token Discord của bạn để lưu vào tài khoản.`,
-            'success'
-          );
-        } else if (alertEl) {
-          alertEl.className = 'cp-chamfer-sm text-xs p-3 border font-mono bg-[#ff2e63]/12 border-[#ff2e63]/45 text-[#ff84ab] block';
-          alertEl.textContent = `❌ ${data.message || 'Đăng ký thất bại.'}`;
-        }
-      } catch (err) {
-        if (alertEl) {
-          alertEl.className = 'cp-chamfer-sm text-xs p-3 border font-mono bg-[#ff2e63]/12 border-[#ff2e63]/45 text-[#ff84ab] block';
-          alertEl.textContent = `❌ Lỗi kết nối: ${err.message}`;
-        }
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = 'Tạo Tài Khoản & Đăng Nhập Ngay';
-        }
+        if (pinInput) pinInput.value = '';
+        if (btn) btn.disabled = false;
       }
     });
 
@@ -390,42 +248,6 @@ class App {
       if (qInput) qInput.value = '';
     });
 
-    // Change Password Modal
-    const cpModal = document.getElementById('changePasswordModal');
-    document.getElementById('btnOpenChangePass')?.addEventListener('click', () => {
-      cpModal?.classList.remove('hidden');
-      document.getElementById('changePassAlert')?.classList.add('hidden');
-      document.getElementById('inputCurWebPass').value = '';
-      document.getElementById('inputNewWebPass').value = '';
-    });
-    const closeCp = () => cpModal?.classList.add('hidden');
-    document.getElementById('btnCloseChangePassModal')?.addEventListener('click', closeCp);
-    document.getElementById('btnCancelChangePass')?.addEventListener('click', closeCp);
-    document.getElementById('btnSubmitChangePass')?.addEventListener('click', async () => {
-      const currentPassword = document.getElementById('inputCurWebPass')?.value || '';
-      const newPassword = document.getElementById('inputNewWebPass')?.value || '';
-      const alertBox = document.getElementById('changePassAlert');
-      try {
-        const res = await fetch('/api/auth/web/change-password', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ currentPassword, newPassword })
-        });
-        const data = await res.json();
-        if (data.success) {
-          this.showToast('✅ Đã đổi mật khẩu Web thành công!', 'success');
-          closeCp();
-        } else if (alertBox) {
-          alertBox.className = 'cp-chamfer-sm text-xs p-3 border font-mono bg-[#ff2e63]/12 border-[#ff2e63]/45 text-[#ff84ab] block';
-          alertBox.textContent = `❌ ${data.message}`;
-        }
-      } catch (err) {
-        if (alertBox) {
-          alertBox.className = 'cp-chamfer-sm text-xs p-3 border font-mono bg-[#ff2e63]/12 border-[#ff2e63]/45 text-[#ff84ab] block';
-          alertBox.textContent = `❌ Lỗi: ${err.message}`;
-        }
-      }
-    });
   }
 
   async logoutWeb() {
@@ -441,7 +263,7 @@ class App {
     if (term) term.innerHTML = '';
     this.showAuthGate();
     await this.loadWebAuthConfig();
-    this.showToast('Đã đăng xuất khỏi tài khoản Web (Các tiến trình 24/7 vẫn tiếp tục chạy trên Server).', 'info');
+    this.showToast('Đã khóa bảng điều khiển (Các tiến trình 24/7 vẫn tiếp tục chạy trên Server).', 'info');
   }
 
   // --- SSE CONNECTION ---
@@ -557,7 +379,7 @@ class App {
       if (data.webUser) {
         this.webUser = data.webUser;
         this.storageMode = data.storageMode || this.storageMode;
-        this.renderWebUserBadge();
+        this.renderStorageMode();
       }
       this.user = data.user || null;
       this.hasDiscordToken = Boolean(data.hasToken || data.user);
@@ -5092,8 +4914,6 @@ class App {
   // --- ADMIN SYSTEM & MULTI-USER MANAGEMENT ---
   setupAdminListeners() {
     document.getElementById('btnRefreshAdminOverview')?.addEventListener('click', () => this.loadAdminOverview());
-    document.getElementById('btnAdminSaveConfig')?.addEventListener('click', () => this.saveAdminConfig());
-    document.getElementById('btnAdminCreateUser')?.addEventListener('click', () => this.createAdminUser());
     document.getElementById('btnAdminExportBackup')?.addEventListener('click', () => {
       window.location.href = '/api/admin/backup';
     });
@@ -5101,12 +4921,12 @@ class App {
   }
 
   async loadAdminOverview() {
-    if (!this.webUser || this.webUser.role !== 'admin') return;
+    if (!this.webUser) return;
     try {
       const res = await fetch('/api/admin/overview');
       const data = await res.json();
       if (!data.success) {
-        this.showToast(data.message || 'Không thể tải dữ liệu Admin.', 'error');
+        this.showToast(data.message || 'Không thể tải thông tin lưu trữ.', 'error');
         return;
       }
 
@@ -5118,7 +4938,7 @@ class App {
           dbBadge.className = 'cp-chamfer-sm text-[11px] font-mono px-2.5 py-0.5 bg-[#05ffa1]/15 text-[#05ffa1] border border-[#05ffa1]/45 whitespace-nowrap';
         }
         if (dbDesc) {
-          dbDesc.textContent = 'Dữ liệu tài khoản Web, Token Discord & Steam được đồng bộ trực tiếp vào PostgreSQL — an toàn tuyệt đối qua mọi lần Render cập nhật code.';
+          dbDesc.textContent = 'Dữ liệu Token Discord & Steam được đồng bộ trực tiếp vào PostgreSQL — an toàn tuyệt đối qua mọi lần Render cập nhật code.';
         }
       } else {
         if (dbBadge) {
@@ -5129,175 +4949,8 @@ class App {
           dbDesc.innerHTML = 'Đang lưu trên file JSON cục bộ (<code>data/web_database.json</code>). Nếu chạy trên Render Free, hãy gắn biến môi trường <code>DATABASE_URL</code> (PostgreSQL) hoặc dùng nút <strong>Tải File Sao Lưu (.JSON)</strong> bên dưới trước khi deploy bản mới.' + (data.pgError ? ` <span class="text-[#ff84ab] font-mono block mt-1">Lỗi PG: ${this.escapeHtml(data.pgError)}</span>` : '');
         }
       }
-
-      const cfg = data.config || {};
-      const toggleAllow = document.getElementById('adminToggleAllowReg');
-      const toggleInvite = document.getElementById('adminToggleRequireInvite');
-      const inputInvite = document.getElementById('adminInputInviteCode');
-      if (toggleAllow) toggleAllow.checked = cfg.allowRegistration !== false;
-      if (toggleInvite) toggleInvite.checked = Boolean(cfg.requireInviteCode);
-      if (inputInvite) inputInvite.value = cfg.inviteCode || '';
-
-      this.renderAdminUsersTable(data.users || []);
     } catch (err) {
-      this.showToast(`Lỗi tải Admin Panel: ${err.message}`, 'error');
-    }
-  }
-
-  async saveAdminConfig() {
-    const allowRegistration = Boolean(document.getElementById('adminToggleAllowReg')?.checked);
-    const requireInviteCode = Boolean(document.getElementById('adminToggleRequireInvite')?.checked);
-    const inviteCode = document.getElementById('adminInputInviteCode')?.value.trim() || '';
-
-    try {
-      const res = await fetch('/api/admin/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ allowRegistration, requireInviteCode, inviteCode })
-      });
-      const data = await res.json();
-      if (data.success) {
-        this.showToast('✅ Đã lưu chính sách đăng ký & mã mời!', 'success');
-      } else {
-        this.showToast(data.message || 'Lỗi lưu cấu hình.', 'error');
-      }
-    } catch (err) {
-      this.showToast(`Lỗi: ${err.message}`, 'error');
-    }
-  }
-
-  async createAdminUser() {
-    const username = document.getElementById('adminCreateUsername')?.value.trim();
-    const displayName = document.getElementById('adminCreateDisplayName')?.value.trim();
-    const password = document.getElementById('adminCreatePassword')?.value || '';
-    const role = document.getElementById('adminCreateRole')?.value || 'user';
-
-    if (!username || !password) {
-      this.showToast('Vui lòng nhập đủ Username và Mật khẩu!', 'warn');
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/admin/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, displayName, password, role })
-      });
-      const data = await res.json();
-      if (data.success) {
-        this.showToast(`✅ Đã tạo tài khoản "${data.user.username}"!`, 'success');
-        document.getElementById('adminCreateUsername').value = '';
-        document.getElementById('adminCreateDisplayName').value = '';
-        document.getElementById('adminCreatePassword').value = '';
-        this.loadAdminOverview();
-      } else {
-        this.showToast(data.message || 'Lỗi tạo tài khoản.', 'error');
-      }
-    } catch (err) {
-      this.showToast(`Lỗi: ${err.message}`, 'error');
-    }
-  }
-
-  renderAdminUsersTable(users) {
-    const tbody = document.getElementById('adminUsersTableBody');
-    const countEl = document.getElementById('adminUserCount');
-    if (countEl) countEl.textContent = users.length;
-    if (!tbody) return;
-
-    if (!users.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-[#94a3b8] font-mono">// CHƯA CÓ NGƯỜI DÙNG NÀO.</td></tr>`;
-      return;
-    }
-
-    tbody.innerHTML = users.map(u => {
-      const isSelf = this.webUser && u.id === this.webUser.id;
-      const roleBadge = u.role === 'admin'
-        ? `<span class="cp-chamfer-sm px-2 py-0.5 bg-[#ff2e63]/18 text-[#ff84ab] border border-[#ff2e63]/45 font-mono text-[10px] font-bold uppercase whitespace-nowrap">ADMIN</span>`
-        : `<span class="cp-chamfer-sm px-2 py-0.5 bg-[#8fb5d9]/12 text-[#8fb5d9] border border-[#8fb5d9]/40 font-mono text-[10px] font-bold uppercase whitespace-nowrap">USER</span>`;
-      const statusHtml = u.disabled
-        ? `<span class="text-[#ff84ab] font-mono">🔒 Đã khóa</span>`
-        : `<span class="${u.isPlayingAfk ? 'text-[#05ffa1] font-bold' : 'text-[#94a3b8]'} font-mono">${u.isPlayingAfk ? '🟢 Đang cày AFK' : '⚪ Rảnh'}</span>`;
-      const discordInfo = u.discordCount > 0
-        ? `<span class="text-[#05ffa1] font-mono cp-tabular font-bold">${u.discordCount} token</span> <span class="text-[#94a3b8] text-[10px]">(${this.escapeHtml(u.activeDiscordUsername || '')})</span>`
-        : `<span class="text-[#627392] font-mono">Chưa dán token</span>`;
-
-      return `
-        <tr class="hover:bg-[#12141b]/80 transition-colors border-b border-[#8fb5d9]/10">
-          <td class="px-4 py-3">
-            <div class="font-bold text-[#f4f7fb]">${this.escapeHtml(u.displayName || u.username)} ${isSelf ? '<span class="text-[10px] font-mono text-[#05ffa1]">[YOU]</span>' : ''}</div>
-            <div class="text-[11px] text-[#94a3b8] font-mono">@${this.escapeHtml(u.username)}</div>
-          </td>
-          <td class="px-4 py-3">${roleBadge}</td>
-          <td class="px-4 py-3">${discordInfo}</td>
-          <td class="px-4 py-3">${statusHtml}</td>
-          <td class="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
-            <button onclick="window.discordApp?.adminResetPass('${u.id}', '${this.escapeHtml(u.username)}')" class="cp-chamfer-sm px-2.5 py-1 bg-[#12141b] hover:bg-[#191c26] text-[#ff5c6c] border border-[#ff2a3c]/35 font-mono text-[11px] cursor-pointer">Đổi MK</button>
-            ${!isSelf ? `
-              <button onclick="window.discordApp?.adminToggleRole('${u.id}', '${u.role === 'admin' ? 'user' : 'admin'}')" class="cp-chamfer-sm px-2.5 py-1 bg-[#12141b] hover:bg-[#191c26] text-[#8fb5d9] border border-[#8fb5d9]/35 font-mono text-[11px] cursor-pointer">${u.role === 'admin' ? 'Hạ User' : 'Lên Admin'}</button>
-              <button onclick="window.discordApp?.adminToggleDisable('${u.id}', ${!u.disabled})" class="cp-chamfer-sm px-2.5 py-1 bg-[#12141b] hover:bg-[#191c26] ${u.disabled ? 'text-[#05ffa1] border-[#05ffa1]/35' : 'text-[#ffae00] border-[#ffae00]/35'} border font-mono text-[11px] cursor-pointer">${u.disabled ? 'Mở Khóa' : 'Khóa'}</button>
-              <button onclick="window.discordApp?.adminDeleteUser('${u.id}', '${this.escapeHtml(u.username)}')" class="cp-btn-crimson cp-chamfer-sm px-2.5 py-1 font-mono text-[11px] cursor-pointer">Xóa</button>
-            ` : ''}
-          </td>
-        </tr>
-      `;
-    }).join('');
-  }
-
-  async adminResetPass(id, username) {
-    const newPassword = prompt(`Nhập mật khẩu mới cho tài khoản "${username}" (tối thiểu 6 ký tự):`);
-    if (!newPassword) return;
-    const res = await fetch(`/api/admin/users/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newPassword })
-    });
-    const data = await res.json();
-    if (data.success) {
-      this.showToast(`✅ Đã đổi mật khẩu cho "${username}"!`, 'success');
-    } else {
-      this.showToast(data.message || 'Lỗi đổi mật khẩu.', 'error');
-    }
-  }
-
-  async adminToggleRole(id, nextRole) {
-    const res = await fetch(`/api/admin/users/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ role: nextRole })
-    });
-    const data = await res.json();
-    if (data.success) {
-      this.showToast('✅ Đã cập nhật quyền tài khoản!', 'success');
-      this.loadAdminOverview();
-    } else {
-      this.showToast(data.message || 'Lỗi cập nhật quyền.', 'error');
-    }
-  }
-
-  async adminToggleDisable(id, disabled) {
-    const res = await fetch(`/api/admin/users/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ disabled })
-    });
-    const data = await res.json();
-    if (data.success) {
-      this.showToast(disabled ? '🔒 Đã khóa tài khoản!' : '🔓 Đã mở khóa tài khoản!', 'info');
-      this.loadAdminOverview();
-    } else {
-      this.showToast(data.message || 'Lỗi thao tác.', 'error');
-    }
-  }
-
-  async adminDeleteUser(id, username) {
-    if (!confirm(`Bạn có chắc muốn XÓA VĨNH VIỄN tài khoản "${username}" cùng toàn bộ Token Discord đã lưu trong đó?`)) return;
-    const res = await fetch(`/api/admin/users/${id}`, { method: 'DELETE' });
-    const data = await res.json();
-    if (data.success) {
-      this.showToast(`🗑️ Đã xóa tài khoản "${username}".`, 'info');
-      this.loadAdminOverview();
-    } else {
-      this.showToast(data.message || 'Lỗi xóa tài khoản.', 'error');
+      this.showToast(`Lỗi tải thông tin lưu trữ: ${err.message}`, 'error');
     }
   }
 

@@ -5,32 +5,21 @@ const COOKIE_NAME = 'mc_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
 
 class AuthService {
-  hashPassword(password) {
-    const salt = crypto.randomBytes(16).toString('hex');
-    const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
-    return `${salt}:${derived}`;
+  // Mã PIN 6 số lấy từ biến môi trường APP_PIN ('' nếu chưa đặt hoặc sai định dạng)
+  getPin() {
+    const pin = String(process.env.APP_PIN || '').trim();
+    return /^\d{6}$/.test(pin) ? pin : '';
   }
 
-  verifyPassword(password, storedHash) {
-    if (!storedHash || !storedHash.includes(':')) return false;
-    const [salt, keyHex] = storedHash.split(':');
-    if (!salt || !keyHex) return false;
-    try {
-      const keyBuf = Buffer.from(keyHex, 'hex');
-      const derivedBuf = crypto.scryptSync(String(password), salt, 64);
-      if (keyBuf.length !== derivedBuf.length) return false;
-      return crypto.timingSafeEqual(keyBuf, derivedBuf);
-    } catch (e) {
-      return false;
-    }
+  // Gắn vào phiên đăng nhập để đổi PIN là mọi phiên cũ hết hiệu lực
+  _pinFingerprint() {
+    return crypto.createHmac('sha256', storage.signingSecret).update(`pin:${this.getPin()}`).digest('base64url');
   }
 
   signSessionToken(user) {
     const payload = {
       uid: user.id,
-      uname: user.username,
-      role: user.role || 'user',
-      tv: user.tokenVersion || 1,
+      pf: this._pinFingerprint(),
       exp: Date.now() + SESSION_TTL_MS
     };
     const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -125,13 +114,9 @@ class AuthService {
     const rawToken = this.extractTokenFromRequest(req);
     if (!rawToken) return null;
     const payload = this.verifySessionToken(rawToken);
-    if (!payload) return null;
+    if (!payload || !this.getPin() || payload.pf !== this._pinFingerprint()) return null;
 
-    const user = await storage.getUserById(payload.uid);
-    if (!user || user.disabled) return null;
-    if ((payload.tv || 1) !== (user.tokenVersion || 1)) return null;
-
-    return user;
+    return storage.getUserById(payload.uid);
   }
 
   sanitizeUser(user) {
@@ -151,128 +136,37 @@ class AuthService {
     };
   }
 
-  async bootstrapAdminFromEnv() {
-    const envUser = (process.env.ADMIN_USERNAME || '').trim().toLowerCase();
-    const envPass = process.env.ADMIN_PASSWORD || '';
-    if (!envUser || !envPass) return;
-
-    const existing = await storage.getUserByUsername(envUser);
-    if (existing) {
-      if (existing.role !== 'admin') {
-        await storage.updateUser(existing.id, { role: 'admin' });
-      }
-      return;
-    }
-
-    const userCount = await storage.getUserCount();
-    const created = await storage.createUser({
-      username: envUser,
-      displayName: envUser,
-      passwordHash: this.hashPassword(envPass),
-      role: 'admin'
-    });
-
-    if (userCount === 0) {
-      await storage.importLegacyDataIntoUser(created.id);
-    }
-    console.log(`[Auth] 👑 Đã khởi tạo tài khoản Admin từ biến môi trường: ${envUser}`);
+  // Chống dò PIN: sai 5 lần/IP thì khóa 15 phút, toàn hệ thống tối đa 30 lần sai/giờ
+  _retryAfterMs(ip, now) {
+    this._fails = (this._fails || []).filter(f => now - f.at < 60 * 60 * 1000);
+    const mine = this._fails.filter(f => f.ip === ip && now - f.at < 15 * 60 * 1000);
+    if (mine.length >= 5) return mine[0].at + 15 * 60 * 1000 - now;
+    if (this._fails.length >= 30) return this._fails[0].at + 60 * 60 * 1000 - now;
+    return 0;
   }
 
-  async getPublicConfig() {
-    const cfg = await storage.getConfig();
-    const userCount = await storage.getUserCount();
-    return {
-      initialized: userCount > 0,
-      userCount,
-      allowRegistration: cfg?.allowRegistration !== false,
-      requireInviteCode: Boolean(cfg?.requireInviteCode && cfg?.inviteCode),
-      storageMode: storage.mode,
-      pgError: storage.pgError || null
-    };
-  }
-
-  async register({ username, password, displayName, inviteCode }) {
-    const cleanUsername = String(username || '').trim().toLowerCase();
-    if (!/^[a-z0-9_.-]{3,32}$/.test(cleanUsername)) {
-      throw new Error('Tên đăng nhập phải từ 3–32 ký tự (chỉ gồm chữ thường, số, dấu chấm, gạch dưới hoặc gạch ngang).');
-    }
-    if (!password || String(password).length < 6) {
-      throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');
+  async loginWithPin(pin, ip) {
+    const fail = (status, message) => Object.assign(new Error(message), { status });
+    const expected = this.getPin();
+    if (!expected) {
+      throw fail(503, 'Chưa đặt mã PIN. Hãy thêm biến môi trường APP_PIN (đúng 6 chữ số) rồi khởi động lại.');
     }
 
-    const userCount = await storage.getUserCount();
-    const isFirstUser = userCount === 0;
-
-    if (!isFirstUser) {
-      const cfg = await storage.getConfig();
-      if (cfg && cfg.allowRegistration === false) {
-        throw new Error('Admin hiện đang tắt chức năng tự đăng ký tài khoản mới.');
-      }
-      if (cfg && cfg.requireInviteCode && cfg.inviteCode) {
-        if (String(inviteCode || '').trim() !== String(cfg.inviteCode).trim()) {
-          throw new Error('Mã mời (Invite Code) không chính xác!');
-        }
-      }
+    const now = Date.now();
+    const wait = this._retryAfterMs(ip, now);
+    if (wait > 0) {
+      throw fail(429, `Nhập sai quá nhiều lần. Thử lại sau ${Math.ceil(wait / 60000)} phút.`);
     }
 
-    const existing = await storage.getUserByUsername(cleanUsername);
-    if (existing) {
-      throw new Error(`Tên đăng nhập "${cleanUsername}" đã tồn tại!`);
+    const digest = v => crypto.createHash('sha256').update(String(v || '')).digest();
+    if (!crypto.timingSafeEqual(digest(pin), digest(expected))) {
+      this._fails.push({ ip, at: now });
+      throw fail(401, 'Sai mã PIN.');
     }
+    this._fails = this._fails.filter(f => f.ip !== ip);
 
-    const created = await storage.createUser({
-      username: cleanUsername,
-      displayName: (displayName || cleanUsername).trim().slice(0, 40),
-      passwordHash: this.hashPassword(password),
-      role: isFirstUser ? 'admin' : 'user'
-    });
-
-    if (isFirstUser) {
-      await storage.importLegacyDataIntoUser(created.id);
-    }
-
-    const hydrated = await storage.getUserById(created.id);
-    const sessionToken = this.signSessionToken(hydrated);
-    return { user: hydrated, sessionToken, isFirstAdmin: isFirstUser };
-  }
-
-  async login({ username, password }) {
-    const cleanUsername = String(username || '').trim().toLowerCase();
-    if (!cleanUsername || !password) {
-      throw new Error('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
-    }
-
-    const user = await storage.getUserByUsername(cleanUsername);
-    if (!user || !this.verifyPassword(password, user.passwordHash)) {
-      throw new Error('Sai tên đăng nhập hoặc mật khẩu.');
-    }
-
-    if (user.disabled) {
-      throw new Error('Tài khoản web của bạn đã bị Admin tạm khóa.');
-    }
-
-    const updated = await storage.updateUser(user.id, {
-      lastLoginAt: new Date().toISOString()
-    });
-
-    const sessionToken = this.signSessionToken(updated);
-    return { user: updated, sessionToken };
-  }
-
-  async changePassword(userId, currentPassword, newPassword) {
-    if (!newPassword || String(newPassword).length < 6) {
-      throw new Error('Mật khẩu mới phải có ít nhất 6 ký tự.');
-    }
-    const user = await storage.getUserById(userId);
-    if (!user) throw new Error('Không tìm thấy tài khoản.');
-    if (!this.verifyPassword(currentPassword, user.passwordHash)) {
-      throw new Error('Mật khẩu hiện tại không đúng.');
-    }
-    const updated = await storage.updateUser(userId, {
-      passwordHash: this.hashPassword(newPassword),
-      tokenVersion: (user.tokenVersion || 1) + 1
-    });
-    return { user: updated, sessionToken: this.signSessionToken(updated) };
+    const user = await storage.getOrCreateOwner();
+    return { user, sessionToken: this.signSessionToken(user) };
   }
 }
 

@@ -13,6 +13,12 @@ Bộ công cụ toàn diện quản lý tài khoản Discord và tự động h�
 
 ---
 
+## 🔐 Đăng nhập bằng mã PIN
+
+Web cá nhân, chỉ có một người dùng. Đặt biến môi trường `APP_PIN` (đúng 6 chữ số) rồi nhập PIN để vào. Chưa đặt `APP_PIN` thì không ai vào được. Nhập sai 5 lần sẽ bị khóa 15 phút.
+
+---
+
 ## 🌟 TÍNH NĂNG CHÍNH
 
 ### 1. 🖥️ Headless Auto Streamer 5000h (Huy hiệu Stream "Đã stream cho người khác")

@@ -74,7 +74,6 @@ class StorageService {
     }
 
     await this._initSecrets();
-    await this._ensureDefaultConfig();
 
     this.initialized = true;
   }
@@ -192,18 +191,6 @@ class StorageService {
       const fallback = 'discord-suite-fallback-secret-key-change-me';
       this.signingSecret = fallback;
       this.cryptoKey = crypto.createHash('sha256').update(fallback).digest();
-    }
-  }
-
-  async _ensureDefaultConfig() {
-    const existing = await this.getConfig();
-    if (!existing) {
-      await this.updateConfig({
-        allowRegistration: process.env.ALLOW_REGISTRATION !== 'false',
-        requireInviteCode: Boolean(process.env.INVITE_CODE),
-        inviteCode: process.env.INVITE_CODE || '',
-        maxDiscordPerUser: 10
-      });
     }
   }
 
@@ -606,6 +593,33 @@ class StorageService {
       });
     });
     return this._runtimePrefQueue;
+  }
+
+  // --- OWNER (web cá nhân, chỉ có 1 người dùng) ---
+
+  // Chủ sở hữu là tài khoản admin đầu tiên, giữ nguyên Token/dữ liệu đã lưu trước đây
+  async getOwner() {
+    const users = await this.listUsers();
+    return users.find(u => u.role === 'admin') || users[0] || null;
+  }
+
+  async getOrCreateOwner() {
+    this._ownerPromise = this._ownerPromise || (async () => {
+      if (await this.getOwner()) return;
+      const created = await this.createUser({
+        username: 'owner',
+        displayName: 'Owner',
+        passwordHash: 'pin-only',
+        role: 'admin'
+      });
+      await this.importLegacyDataIntoUser(created.id);
+    })();
+    try {
+      await this._ownerPromise;
+    } finally {
+      this._ownerPromise = null;
+    }
+    return this.getOwner();
   }
 
   // --- LEGACY IMPORT & BACKUP/RESTORE ---
