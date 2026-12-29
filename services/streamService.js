@@ -3,6 +3,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { Client } = require('discord.js-selfbot-v13');
+require('./discordPatches');
 const ffmpegPath = require('ffmpeg-static');
 const discordClient = require('./discordClient');
 const {
@@ -740,6 +741,7 @@ class StreamService {
           resolve();
         });
       });
+      streamerReady.catch(() => {}); // login() may throw before this is awaited
 
       this.streamerClient.on('error', (err) => {
         this.log(`Streamer Gateway Client error: ${err?.message || err}`, 'warn');
@@ -1170,6 +1172,7 @@ class StreamService {
           const timer = setTimeout(() => reject(new Error('Streamer reconnect login timeout')), 15000);
           this.streamerClient.once('ready', () => { clearTimeout(timer); resolve(); });
         });
+        readyPromise.catch(() => {}); // login() may throw before this is awaited
         this.streamerClient.on('error', (err) => this.log(`Streamer Gateway Client error: ${err?.message || err}`, 'warn'));
         this.streamerClient.on('shardError', (err) => this.log(`Streamer Gateway Shard error: ${err?.message || err}`, 'warn'));
         await this.streamerClient.login(this.streamerToken);
@@ -1186,6 +1189,14 @@ class StreamService {
       this.status.lastError = `Lỗi phục hồi Streamer: ${err.message}`;
       this.log(`❌ Lỗi phục hồi Streamer: ${err.message}`, 'error');
       this.streamerReconnectInFlight = false;
+      if (/invalid token|Incorrect login details/i.test(err.message)) {
+        // A rejected token never recovers, so stop instead of retrying forever.
+        this.stopStream();
+        this.status.lastError = 'Token Streamer đã hết hạn/đổi mật khẩu. Vui lòng dán Token mới.';
+        this.log(`⛔ ${this.status.lastError}`, 'error');
+        this.emitStatus();
+        return;
+      }
       this._scheduleStreamerRecovery('retry_after_error', 5000, { forceRelogin: true });
       return;
     }
@@ -1804,6 +1815,7 @@ class StreamService {
           resolve();
         });
       });
+      viewerReady.catch(() => {}); // login() may throw before this is awaited
 
       client.on('error', (err) => this.log(`Viewer Gateway Client error: ${err?.message || err}`, 'warn'));
       client.on('shardError', (err) => this.log(`Viewer Gateway Shard error: ${err?.message || err}`, 'warn'));
