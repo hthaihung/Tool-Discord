@@ -1667,8 +1667,38 @@ async function testStreamScienceAndPreviewTelemetry() {
   logPass('Stream Go Live Science lifecycle (/api/v9/science), JPEG preview upload & viewer tracking telemetry');
 }
 
+function testRtcNativeSafety() {
+  const child = require('child_process').spawnSync(
+    process.execPath,
+    ['--expose-gc', require('path').join(__dirname, 'pli_crash_child.js')],
+    { encoding: 'utf8', timeout: 60000 }
+  );
+  assert(child.status === 0, `PLI/destroy child failed (status=${child.status}, signal=${child.signal}): ${child.stderr}`);
+  logPass('Viewer PLI after GC does not crash; destroy() cancels a pending connect()');
+}
+
+async function testSupersededStreamStart() {
+  const StreamService = require('../services/streamService');
+  const service = new StreamService();
+  service.log = () => {};
+  let failOldStart;
+  service.ensureIdleH264AccessUnits = () => new Promise((_, reject) => { failOldStart = reject; });
+  const params = { streamerToken: 'token', channelId: '123456789012345678' };
+  const oldStart = service.startStream(params);
+  service.stopStream();
+  service.isRunning = true; // a newer start owns the service now
+  failOldStart(new Error('late timeout'));
+  const result = await oldStart;
+  assert(result.superseded === true, 'Replaced start should report superseded');
+  assert(service.isRunning === true, 'Replaced start must not stop the newer stream');
+  service.stopStream();
+  logPass('A replaced stream start cannot stop the newer stream');
+}
+
 async function main() {
   try {
+    testRtcNativeSafety();
+    await testSupersededStreamStart();
     await testDomParityAndUiFormatting();
     testStorageRuntimePrefsEncryption();
     await testWebhookServiceValidationAndDelivery();

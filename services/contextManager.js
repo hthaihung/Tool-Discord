@@ -159,7 +159,8 @@ class UserContext {
                   mode: sc.mode || 'aead_dave',
                   gameTitle: sc.gameTitle || 'VALORANT',
                   gameId: sc.gameId || '700136079562375258',
-                }).then(() => {
+                }).then((result) => {
+                  if (result?.superseded) return;
                   this.taskManager.addLog('📺 Đã tự động khôi phục Auto Streamer 24/7 sau khi máy chủ khởi động lại.', 'SUCCESS');
                 }).catch((e) => {
                   this.taskManager.addLog(`⚠️ Không thể tự động khôi phục Stream 24/7: ${e.message}`, 'WARN');

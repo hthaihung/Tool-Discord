@@ -648,6 +648,8 @@ class StreamService {
 
     this.stopStream();
 
+    // stopStream() bumps runId, so a start or recovery that is still awaiting can tell it was replaced.
+    const runId = this.runId;
     this.isRunning = true;
     this.streamerToken = String(streamerToken).trim();
     this.streamerAnalyticsToken = null;
@@ -753,6 +755,7 @@ class StreamService {
       this.log('Đang đăng nhập Discord Gateway cho Streamer...');
       await this.streamerClient.login(this.streamerToken);
       await streamerReady;
+      if (runId !== this.runId) return this._supersededResult();
 
       const streamerUser = this.streamerClient.user;
       this.log(`Streamer đăng nhập: ${streamerUser.tag} (${streamerUser.id})`);
@@ -783,6 +786,7 @@ class StreamService {
       });
 
       await this._connectStreamerVoiceAndGoLive({ resetVoiceFirst: false });
+      if (runId !== this.runId) return this._supersededResult();
 
       // Refresh spectator list & 24/7 Viewer/Streamer Health Watchdog every 10s
       await this.refreshSpectators(true);
@@ -795,6 +799,8 @@ class StreamService {
 
       return { success: true, status: this.getStatus() };
     } catch (error) {
+      // A replaced start must not stop the stream that replaced it.
+      if (runId !== this.runId) return this._supersededResult();
       this.log(`❌ Lỗi khởi động Stream AEAD+DAVE: ${error.message}`, 'error');
       const errMsg = error.message;
       this.stopStream();
@@ -803,6 +809,15 @@ class StreamService {
       this.emitStatus();
       throw error;
     }
+  }
+
+  _supersededResult() {
+    return {
+      success: false,
+      superseded: true,
+      message: 'Lần bật này đã được thay bằng thao tác bật/dừng mới hơn.',
+      status: this.getStatus(),
+    };
   }
 
   _attachStreamerClientLifecycle(client) {
@@ -1054,6 +1069,7 @@ class StreamService {
     }
     this.nextCheckpointAt = null;
     this.streamerCheckpointInFlight = true;
+    const runId = this.runId;
 
     try {
       const segStart = this.streamSegmentStartTime || this.startTime;
@@ -1134,11 +1150,12 @@ class StreamService {
         status: this.getStatus(),
       };
     } catch (err) {
+      if (runId !== this.runId) return { success: false, stopped: true };
       this.log(`⚠️ Lỗi khi chốt phiên Stream: ${err.message} -> kích hoạt phục hồi tự động...`, 'warn');
       this._scheduleStreamerRecovery('checkpoint_error', 2000);
       return { success: false, message: err.message };
     } finally {
-      this.streamerCheckpointInFlight = false;
+      if (runId === this.runId) this.streamerCheckpointInFlight = false;
     }
   }
 
@@ -1157,6 +1174,7 @@ class StreamService {
   async _recoverStreamer(reason = 'unknown', { forceRelogin = false } = {}) {
     if (!this.isRunning || !this.streamerToken || this.streamerReconnectInFlight) return;
     this.streamerReconnectInFlight = true;
+    const runId = this.runId;
     try {
       this.status.streamerState = 'reconnecting';
       this.emitStatus();
@@ -1186,6 +1204,7 @@ class StreamService {
         this._scheduleViewerRecovery('streamer_recovered', 1000);
       }
     } catch (err) {
+      if (runId !== this.runId) return;
       this.status.lastError = `Lỗi phục hồi Streamer: ${err.message}`;
       this.log(`❌ Lỗi phục hồi Streamer: ${err.message}`, 'error');
       this.streamerReconnectInFlight = false;
@@ -1798,6 +1817,7 @@ class StreamService {
     if (!viewerToken) return;
     this.viewerToken = String(viewerToken).trim();
     this.viewerPermanentError = false;
+    const runId = this.runId;
 
     try {
       this.status.viewerState = isRecovery ? 'reconnecting' : 'connecting';
@@ -1850,6 +1870,7 @@ class StreamService {
 
       await this._joinViewerVoiceAndStream({ resetVoiceFirst: false });
     } catch (error) {
+      if (runId !== this.runId) return;
       const msg = String(error?.message || error || 'Unknown viewer error');
       const isPermanent = Boolean(error?.permanent) || /Incorrect login details|invalid token|401/i.test(msg);
       if (isPermanent) {
@@ -1890,6 +1911,7 @@ class StreamService {
     if (!this.isRunning || !this.viewerToken || this.viewerPermanentError || this.viewerReconnectInFlight) return;
     this.viewerReconnectInFlight = true;
     this.viewerReconnectAttempts += 1;
+    const runId = this.runId;
 
     try {
       this.status.viewerState = 'reconnecting';
@@ -1923,6 +1945,7 @@ class StreamService {
         await this.initViewer(this.viewerToken, { isRecovery: true });
       }
     } catch (err) {
+      if (runId !== this.runId) return;
       this.log(`⚠️ Kết nối lại nick phụ #${this.viewerReconnectAttempts} thất bại (${err.message}) -> thử lại sau...`, 'warn');
       this.viewerReconnectInFlight = false;
       this._scheduleViewerRecovery('retry_after_failure', 5000, { forceRelogin: true });
@@ -2171,6 +2194,7 @@ class StreamService {
     }
 
     this.isRunning = false;
+    this.runId = (this.runId || 0) + 1;
     this._stopMediaLoops();
 
     if (this.viewerReconnectTimer) {
