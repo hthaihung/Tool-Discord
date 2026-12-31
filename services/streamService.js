@@ -4,6 +4,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { Client } = require('discord.js-selfbot-v13');
 require('./discordPatches');
+const GATEWAY_CLIENT_OPTIONS = require('./gatewayClientOptions');
 const ffmpegPath = require('ffmpeg-static');
 const discordClient = require('./discordClient');
 const {
@@ -735,7 +736,7 @@ class StreamService {
       await this.ensureIdleH264AccessUnits(this.fps);
 
       // 1. Login Streamer Account via Main Discord Gateway
-      this.streamerClient = new Client({ checkUpdate: false });
+      this.streamerClient = new Client(GATEWAY_CLIENT_OPTIONS);
       const streamerReady = new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error('Hết thời gian chờ đăng nhập Streamer Gateway')), 15000);
         this.streamerClient.once('ready', () => {
@@ -1185,7 +1186,7 @@ class StreamService {
           try { this.streamerClient.destroy(); } catch {}
           this.streamerClient = null;
         }
-        this.streamerClient = new Client({ checkUpdate: false });
+        this.streamerClient = new Client(GATEWAY_CLIENT_OPTIONS);
         const readyPromise = new Promise((resolve, reject) => {
           const timer = setTimeout(() => reject(new Error('Streamer reconnect login timeout')), 15000);
           this.streamerClient.once('ready', () => { clearTimeout(timer); resolve(); });
@@ -1825,7 +1826,7 @@ class StreamService {
 
       this._cleanupViewerConnections({ destroyClient: true });
 
-      const client = new Client({ checkUpdate: false });
+      const client = new Client(GATEWAY_CLIENT_OPTIONS);
       this.viewerClient = client;
 
       const viewerReady = new Promise((resolve, reject) => {

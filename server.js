@@ -1284,6 +1284,12 @@ async function start() {
     console.log(`[STORAGE ENGINE] Mode: ${storage.mode.toUpperCase()}`);
     console.log(`================================================================\n`);
   });
+
+  // Shows in the deploy logs whether the heap keeps climbing.
+  setInterval(() => {
+    const { heapUsed, rss } = process.memoryUsage();
+    console.log(`[MEMORY] heap=${Math.round(heapUsed / 1048576)}MB rss=${Math.round(rss / 1048576)}MB`);
+  }, 10 * 60 * 1000).unref();
 }
 
 if (require.main === module) {
